@@ -5,7 +5,8 @@ files. Everything stays on your own network: video travels phone → laptop over
 Wi-Fi (or USB), and recordings are stored on the laptop's disk. No cloud, no
 accounts, no telemetry.
 
-**Status:** Phase 0 (scaffold). See [Roadmap](#roadmap).
+**Status:** Phase 1. The desktop app receives and shows a stream; recording and the
+Android app come next. See [Roadmap](#roadmap).
 
 - [`docs/PROTOCOL.md`](docs/PROTOCOL.md): the wire protocol (single source of truth)
 - [`docs/architecture.md`](docs/architecture.md): how the two apps are built
@@ -41,6 +42,13 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m mirror.main
 ```
 
+The window shows the laptop's address, the port and a pairing QR code
+(`phonemirror://<ip>:<port>`). When a phone connects it switches to the live
+preview; the status bar shows resolution, frame rate, bitrate and ping.
+
+Options: `--port 47800` (listen port), `--host 0.0.0.0` (listen address),
+`--debug` (verbose log).
+
 ### Test
 
 ```powershell
@@ -49,8 +57,22 @@ py -3.12 -m venv .venv
 
 ### Test without a phone
 
-_Phase 1:_ `tools/fake_sender.py` streams a generated test pattern to the
-desktop app using the real protocol.
+`tools/fake_sender.py` streams a generated test pattern using the real protocol
+(handshake, config, keyframe flags, ping/pong). Start the desktop app, then in a
+second terminal:
+
+```powershell
+cd desktop-app
+.\.venv\Scripts\python.exe ..	oolsake_sender.py
+```
+
+Colour bands with a white bar sweeping left to right and a bouncing orange box
+appear in the preview. Press Ctrl+C to stop. Useful options: `--seconds 10`,
+`--fps 60`, `--width 1088 --height 2400` (multiples of 16), `--device "Pixel 7"`,
+`--file clip.h264` (send a raw Annex-B H.264 file instead), `--host`, `--port`.
+
+The pattern is encoded in Python, so at full phone resolution the sender itself
+tops out near 50 fps. Use a smaller size to test 60 fps.
 
 ## Android app
 
@@ -117,8 +139,8 @@ _Filled in during Phases 3 and 4._
 | Phase | Scope | State |
 |---|---|---|
 | 0 | Scaffold, protocol, architecture | done |
-| 1 | Desktop receiver, fake sender, live preview, tests | next |
-| 2 | Recording (MKV → MP4), disk-space check, settings | |
+| 1 | Desktop receiver, fake sender, live preview, tests | done |
+| 2 | Recording (MKV → MP4), disk-space check, settings | next |
 | 3 | Android app: capture, encode, stream | |
 | 4 | QR pairing, rotation, error messages, stats, PyInstaller build | |
 

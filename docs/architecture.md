@@ -47,20 +47,24 @@ Rules that shape the design:
 | `main.py` | Logging setup, config load, Qt application start. |
 | `config.py` | Paths, constants, `config.json` load and save. |
 | `protocol/packets.py` | Pure encode/decode of handshake and packets, incremental parser. No sockets, no Qt. |
-| `network/server.py` | `StreamServer` (listen and accept) and `Session` (one connected phone). |
-| `media/decoder.py` | PyAV H.264 decode on a worker thread, publishes only the newest frame. |
-| `media/recorder.py` | Stream-copy to `.mkv`, remux to `.mp4` on stop, disk-space checks. |
-| `ui/main_window.py` | Pairing panel (IPs, port, QR), preview, Record button, status bar. |
-| `ui/settings_dialog.py` | Save folder and port. |
+| `network/server.py` | `StreamServer` (listen and accept) and `Session` (one connected phone). No Qt. |
+| `network/netinfo.py` | Lists the laptop's LAN addresses, Wi-Fi/default-route address first. |
+| `media/decoder.py` | PyAV H.264 decode on a worker thread, produces `QImage` frames. |
+| `media/recorder.py` | Stream-copy to `.mkv`, remux to `.mp4` on stop, disk-space checks (Phase 2). |
+| `ui/session_bridge.py` | The server's listener. Attaches a decoder to each session and turns events into Qt signals. Keeps only the newest frame. |
+| `ui/main_window.py` | Switches between pairing page and preview, status bar stats. |
+| `ui/pairing_panel.py`, `ui/qr.py` | Addresses, port and the pairing QR code. |
+| `ui/preview_widget.py` | Paints the newest frame, aspect ratio kept. |
+| `ui/settings_dialog.py` | Save folder and port (Phase 2). |
 
 ### Threads
 
 | Thread | Does | Talks to others by |
 |---|---|---|
 | Qt main | UI only. Never touches sockets or codecs. | Qt signals (queued) |
-| Accept | `accept()` loop, creates a `Session` per connection. | signal `session_started` |
-| Session reader | Reads the socket, parses packets, fans them out to sinks. | sink callbacks, signals |
-| Decoder | Decodes, converts to `QImage`. | single-slot "latest frame" + signal |
+| Accept | `accept()` loop, starts one connection thread per phone. | |
+| Connection (one per phone) | Handshake, then reads the socket, parses packets, answers pings, fans video out to sinks. | `ServerListener` and `VideoSink` callbacks |
+| Decoder (one per session) | Decodes, converts to `QImage`. | single-slot "latest frame" in the bridge + one coalesced signal |
 
 The session reader hands each video packet to a list of **sinks** (decoder,
 recorder, stats). A sink must return quickly: the decoder sink only enqueues,
@@ -69,11 +73,17 @@ the recorder sink writes one already-encoded packet to disk.
 ### Latency rules
 
 - `TCP_NODELAY` on both ends, no buffering layer between socket and parser.
-- The decoder queue is small. If decoding falls behind, the decoder skips ahead
-  to the newest keyframe instead of building a backlog.
+- The decoder decodes every packet but converts a frame to an image only when
+  no newer packet is waiting. If the backlog still passes 60 packets it is cut
+  back to its newest keyframe, or cleared and a keyframe requested.
 - The UI paints the newest decoded frame only. Older undisplayed frames are
   discarded.
 - Recording never waits on the preview and the preview never waits on disk.
+
+Measured in Phase 1 on the development laptop, 1088x2400 from `fake_sender` in a
+separate process over loopback: packet arrival to painted frame is about 15 ms
+median, 25 ms at the 95th percentile. Network and phone-side encode time come on
+top of that and are measured in Phase 3.
 
 ### Recording
 

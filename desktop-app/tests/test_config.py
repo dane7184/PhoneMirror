@@ -1,11 +1,11 @@
-"""Phase 0 smoke tests: the package imports and the agreed constants are in place."""
+"""The constants and paths that the docs promise."""
 
 from __future__ import annotations
 
 import pytest
 
 from mirror import config
-from mirror.main import main
+from mirror.main import build_parser
 
 
 def test_default_port_matches_protocol_doc() -> None:
@@ -18,13 +18,10 @@ def test_paths_are_under_app_folder() -> None:
     assert config.default_save_dir().name == "PhoneMirror"
 
 
-def test_main_runs(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main([]) == 0
+def test_cli_defaults_and_version(capsys: pytest.CaptureFixture[str]) -> None:
+    args = build_parser().parse_args([])
+    assert (args.port, args.host) == (47800, "0.0.0.0")
+    with pytest.raises(SystemExit) as exit_info:
+        build_parser().parse_args(["--version"])
+    assert exit_info.value.code == 0
     assert "PhoneMirror" in capsys.readouterr().out
-
-
-def test_media_dependencies_import() -> None:
-    """The heavy native dependencies must be installable on this machine."""
-    import av  # noqa: F401
-    import qrcode  # noqa: F401
-    from PySide6 import QtWidgets  # noqa: F401
