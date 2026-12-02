@@ -63,7 +63,7 @@ second terminal:
 
 ```powershell
 cd desktop-app
-.\.venv\Scripts\python.exe ..	oolsake_sender.py
+.\.venv\Scripts\python.exe ..\tools\fake_sender.py
 ```
 
 Colour bands with a white bar sweeping left to right and a bouncing orange box
