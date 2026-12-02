@@ -19,22 +19,37 @@ to laptop. Control messages flow both ways on the same TCP connection.
 
 | Class | Responsibility |
 |---|---|
-| `ui/MainActivity` | Address field, settings, Start/Stop, status line. Asks for capture consent each session. |
+| `ui/MainActivity` | Address field, settings, Start/Stop, status line. Asks for capture consent each session. Observes `SessionStatus`. |
 | `ui/QrScanActivity` | Scans `phonemirror://ip:port` (Phase 4). |
 | `capture/ScreenCaptureService` | Foreground service (type `mediaProjection`). Owns the session lifecycle: notification, projection, encoder, client. |
-| `capture/VideoEncoder` | MediaCodec H.264 with an input Surface. Emits config and frame buffers, handles keyframe requests and restarts. |
-| `network/StreamClient` | Connect, handshake, send loop on a coroutine, receive loop for CONTROL. |
-| `protocol/PacketWriter` | Pure Kotlin encoding of handshake and packets. No Android types, so it is unit-testable on the JVM. |
-| `settings/StreamSettings` | Resolution, bitrate, fps, last address. Persisted in SharedPreferences. |
+| `capture/VideoEncoder` | MediaCodec H.264 with an input Surface, on its own thread. Emits config and frame buffers, handles keyframe requests and restarts. |
+| `capture/SessionStatus` | The session state (`Idle`, `Connecting`, `Streaming`, `Stopped`) as a `StateFlow` from the service to the UI. |
+| `network/StreamClient` | Connect, handshake, a send thread fed by a bounded queue, a receive thread for CONTROL. |
+| `protocol/PacketWriter`, `protocol/PacketReader` | Encoding of handshake and packets; decoding of the laptop's reply and CONTROL packets. |
+| `settings/StreamSettings` | Resolution, bitrate, fps, laptop address; address parsing and the video-size rule. |
+| `settings/SettingsStore` | Persists `StreamSettings` in SharedPreferences. |
+
+`protocol/`, `network/` and `settings/StreamSettings` use no Android types (only
+`org.json`), so they are unit-tested on the JVM (`app/src/test`), including
+`StreamClient` against a fake laptop on loopback.
 
 Rules that shape the design:
 
 - **Android 14+ order of operations:** consent result → start foreground service
   with the notification → `getMediaProjection` → register
-  `MediaProjection.Callback` → `createVirtualDisplay`.
+  `MediaProjection.Callback` → `createVirtualDisplay`. The last step waits for
+  the laptop to accept the handshake, so nothing is captured if it cannot be
+  reached. On Android 14+ the consent dialog offers the whole screen only.
 - **Backpressure:** the encoder callback never blocks on the network. It offers
-  packets to a bounded queue. When the queue is full, non-key frames are dropped,
-  then a keyframe is requested so the picture recovers within one frame.
+  packets to a bounded queue (60 frames). When the queue is full the frame is
+  dropped and a keyframe is requested. Every frame up to that keyframe is
+  dropped too, because frames after a gap cannot be decoded. The keyframe then
+  replaces whatever is still queued, so the picture returns to live.
+  `VIDEO_CONFIG` and `CONTROL` are never dropped.
+- **Video size:** the screen size, scaled so the short side is at most the
+  chosen cap, each side rounded to a multiple of 16 (1080x2400 → 1088x2400).
+- **Still screens:** the encoder repeats the last frame after 100 ms, so the
+  stream never goes silent.
 - **Rotation:** the service watches display changes, sends `CONTROL rotate`,
   restarts the encoder at the new size, and the new `VIDEO_CONFIG` follows.
 - **One shutdown path:** Stop button, notification action, projection revoked

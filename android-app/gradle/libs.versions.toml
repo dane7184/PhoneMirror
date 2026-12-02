@@ -8,6 +8,7 @@ activityKtx = "1.10.1"
 lifecycle = "2.9.2"
 coroutines = "1.10.2"
 junit = "4.13.2"
+json = "20240303"
 # Phase 4 (QR scanning): com.journeyapps:zxing-android-embedded:4.3.0
 
 [libraries]
@@ -19,6 +20,8 @@ androidx-lifecycle-runtime-ktx = { module = "androidx.lifecycle:lifecycle-runtim
 androidx-lifecycle-service = { module = "androidx.lifecycle:lifecycle-service", version.ref = "lifecycle" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 junit = { module = "junit:junit", version.ref = "junit" }
+# org.json is part of Android; unit tests on the JVM need the real library.
+json = { module = "org.json:json", version.ref = "json" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

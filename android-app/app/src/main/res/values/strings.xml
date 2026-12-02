@@ -1,4 +1,33 @@
 <resources>
     <string name="app_name">PhoneMirror</string>
-    <string name="status_scaffold">Scaffold build. Streaming arrives in Phase 3.</string>
+
+    <string name="address_label">Laptop address</string>
+    <string name="address_helper">Shown in the PhoneMirror window on the laptop, e.g. 192.168.1.20:47800</string>
+    <string name="address_invalid">Enter the laptop\'s address, e.g. 192.168.1.20</string>
+    <string name="resolution_label">Resolution</string>
+    <string name="resolution_native">Full screen resolution</string>
+    <string name="resolution_capped">%1$dp</string>
+    <string name="bitrate_label">Quality</string>
+    <string name="bitrate_value">%1$d Mbps</string>
+    <string name="fps_label">Frame rate</string>
+    <string name="fps_value">%1$d fps</string>
+    <string name="action_start">Start mirroring</string>
+    <string name="action_stop">Stop</string>
+    <string name="usb_hint">USB instead of Wi-Fi: on the laptop run  adb reverse tcp:47800 tcp:47800  and connect to 127.0.0.1</string>
+
+    <string name="status_idle">Not connected</string>
+    <string name="status_connecting">Connecting to %1$s…</string>
+    <string name="status_streaming">Mirroring to %1$s\n%2$d×%3$d   %4$d fps   %5$.1f Mbps</string>
+    <string name="status_dropped">%1$d frames skipped (slow network)</string>
+    <string name="status_consent_denied">Screen capture was not allowed, so mirroring did not start.</string>
+
+    <string name="reason_stopped">Stopped</string>
+    <string name="reason_capture_ended">Screen capture was ended</string>
+    <string name="error_capture">Screen capture could not start: %1$s</string>
+    <string name="error_encoder">This phone cannot encode video at %1$d×%2$d. Try a lower resolution. (%3$s)</string>
+    <string name="error_encoder_failed">The video encoder failed: %1$s</string>
+
+    <string name="notification_channel">Mirroring</string>
+    <string name="notification_title">Mirroring the screen</string>
+    <string name="notification_text">Connected to %1$s</string>
 </resources>

@@ -5,8 +5,8 @@ files. Everything stays on your own network: video travels phone → laptop over
 Wi-Fi (or USB), and recordings are stored on the laptop's disk. No cloud, no
 accounts, no telemetry.
 
-**Status:** Phase 2. The desktop app receives, shows and records a stream; the
-Android app comes next. See [Roadmap](#roadmap).
+**Status:** Phase 3. The desktop app receives, shows and records a stream, and
+the Android app captures and sends the screen. See [Roadmap](#roadmap).
 
 - [`docs/PROTOCOL.md`](docs/PROTOCOL.md): the wire protocol (single source of truth)
 - [`docs/architecture.md`](docs/architecture.md): how the two apps are built
@@ -98,14 +98,48 @@ tops out near 50 fps. Use a smaller size to test 60 fps.
 
 ## Android app
 
+### Build and install
+
 Open the `android-app` folder in Android Studio and press Run, or build from a
-terminal (needs JDK 17 or 21 as `JAVA_HOME` and an Android SDK):
+terminal. That needs an Android SDK (platform API 36) and JDK 17 or 21 as
+`JAVA_HOME`. Gradle 8.14 does not run on JDK 25.
 
 ```powershell
 cd android-app
+$env:JAVA_HOME = "C:\Program Files\Java\jdk-17"
 .\gradlew.bat assembleDebug
 # APK: app\build\outputs\apk\debug\app-debug.apk
+adb install -r app\build\outputs\apk\debug\app-debug.apk
 ```
+
+### Use
+
+1. Start the desktop app. It shows the laptop's address, e.g. `192.168.1.20:47800`.
+2. In the phone app, type that address (the port can be left out when it is
+   47800). Pick resolution, quality and frame rate.
+3. Tap **Start mirroring** and allow the screen capture. Android asks every
+   time; this cannot be remembered.
+4. Stop with the **Stop** button in the app or in the notification.
+
+Mirroring keeps running when you leave the app. Rotating the phone restarts
+the video at the new size. If the network is too slow the app skips frames
+instead of falling behind, and says so in the status line.
+
+| Setting | Choices | Default |
+|---|---|---|
+| Resolution | full screen resolution, 1080p, 720p (the short side) | 1080p |
+| Quality | 2, 4, 8 Mbps | 8 Mbps |
+| Frame rate | 30, 60 fps | 30 fps |
+
+### Test
+
+```powershell
+.\gradlew.bat testDebugUnitTest
+```
+
+The tests cover the protocol encoding, address parsing, the video-size rule and
+the network client (against a fake laptop on loopback). Capture and encoding
+need a real phone.
 
 ## Windows firewall
 
@@ -163,8 +197,8 @@ _Filled in during Phases 3 and 4._
 | 0 | Scaffold, protocol, architecture | done |
 | 1 | Desktop receiver, fake sender, live preview, tests | done |
 | 2 | Recording (MKV → MP4), disk-space check, settings | done |
-| 3 | Android app: capture, encode, stream | next |
-| 4 | QR pairing, rotation, error messages, stats, PyInstaller build | |
+| 3 | Android app: capture, encode, stream | done |
+| 4 | QR pairing, rotation, error messages, stats, PyInstaller build | next |
 
 Later: phone audio, mDNS discovery, auto-reconnect, screenshots, recordings
 library, pause/resume, split files, remote control, subtitles, OCR search,
