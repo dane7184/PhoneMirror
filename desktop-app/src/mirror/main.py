@@ -11,7 +11,7 @@ from logging.handlers import RotatingFileHandler
 from types import TracebackType
 
 from mirror import __version__
-from mirror.config import APP_NAME, DEFAULT_PORT, log_dir
+from mirror.config import APP_NAME, DEFAULT_PORT, Config, log_dir
 
 log = logging.getLogger("mirror")
 
@@ -21,7 +21,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="phonemirror", description=f"{APP_NAME} desktop receiver")
     parser.add_argument("--version", action="version", version=f"{APP_NAME} {__version__}")
     parser.add_argument(
-        "--port", type=int, default=DEFAULT_PORT, help=f"TCP port to listen on (default {DEFAULT_PORT})"
+        "--port",
+        type=int,
+        default=None,
+        help=f"TCP port to listen on for this run (default: the port in the settings, initially {DEFAULT_PORT})",
     )
     parser.add_argument(
         "--host", default="0.0.0.0", help="address to listen on (default 0.0.0.0, all interfaces)"
@@ -78,7 +81,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     app = QApplication(sys.argv[:1])
     app.setApplicationName(APP_NAME)
-    window = MainWindow(port=args.port, host=args.host)
+    config = Config.load()
+    port = args.port if args.port is not None else config.port
+    window = MainWindow(port=port, host=args.host, config=config)
     window.show()
     code = app.exec()
     log.info("%s exiting with code %d", APP_NAME, code)

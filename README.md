@@ -5,8 +5,8 @@ files. Everything stays on your own network: video travels phone → laptop over
 Wi-Fi (or USB), and recordings are stored on the laptop's disk. No cloud, no
 accounts, no telemetry.
 
-**Status:** Phase 1. The desktop app receives and shows a stream; recording and the
-Android app come next. See [Roadmap](#roadmap).
+**Status:** Phase 2. The desktop app receives, shows and records a stream; the
+Android app comes next. See [Roadmap](#roadmap).
 
 - [`docs/PROTOCOL.md`](docs/PROTOCOL.md): the wire protocol (single source of truth)
 - [`docs/architecture.md`](docs/architecture.md): how the two apps are built
@@ -46,8 +46,30 @@ The window shows the laptop's address, the port and a pairing QR code
 (`phonemirror://<ip>:<port>`). When a phone connects it switches to the live
 preview; the status bar shows resolution, frame rate, bitrate and ping.
 
-Options: `--port 47800` (listen port), `--host 0.0.0.0` (listen address),
-`--debug` (verbose log).
+Options: `--port 47800` (listen port for this run; without it the port from
+Settings is used), `--host 0.0.0.0` (listen address), `--debug` (verbose log).
+
+### Record
+
+While a phone is connected, click **Record** (or press Ctrl+R). The status bar
+shows `● REC`, the elapsed time and the size. Click **Stop recording** to save.
+Disconnecting the phone or closing the window also saves the recording.
+
+- Files are named `<device>_<date>_<time>.mp4` and go to
+  `%USERPROFILE%\Videos\PhoneMirror\`. **Open folder** opens it.
+- The video is saved exactly as the phone sent it (no re-encoding), so
+  recording costs almost no CPU.
+- While recording, the file is an `.mkv`. It becomes an `.mp4` when you stop,
+  which takes a moment for long recordings. If the app or the laptop crashes,
+  the `.mkv` is still playable (VLC plays it).
+- Rotating the phone during a recording starts a new file (`..._part2.mp4`).
+- Recording will not start with less than 500 MB free, warns below 2 GB, and
+  stops by itself at 500 MB. Converting to `.mp4` needs room for a second copy
+  of the file; without it the recording is kept as `.mkv`.
+
+**Settings…** changes the recordings folder and the port. The port can only be
+changed while no phone is connected; remember to use the same port on the
+phone and in the firewall rule.
 
 ### Test
 
@@ -140,8 +162,8 @@ _Filled in during Phases 3 and 4._
 |---|---|---|
 | 0 | Scaffold, protocol, architecture | done |
 | 1 | Desktop receiver, fake sender, live preview, tests | done |
-| 2 | Recording (MKV → MP4), disk-space check, settings | next |
-| 3 | Android app: capture, encode, stream | |
+| 2 | Recording (MKV → MP4), disk-space check, settings | done |
+| 3 | Android app: capture, encode, stream | next |
 | 4 | QR pairing, rotation, error messages, stats, PyInstaller build | |
 
 Later: phone audio, mDNS discovery, auto-reconnect, screenshots, recordings

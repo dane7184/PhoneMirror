@@ -50,12 +50,12 @@ Rules that shape the design:
 | `network/server.py` | `StreamServer` (listen and accept) and `Session` (one connected phone). No Qt. |
 | `network/netinfo.py` | Lists the laptop's LAN addresses, Wi-Fi/default-route address first. |
 | `media/decoder.py` | PyAV H.264 decode on a worker thread, produces `QImage` frames. |
-| `media/recorder.py` | Stream-copy to `.mkv`, remux to `.mp4` on stop, disk-space checks (Phase 2). |
-| `ui/session_bridge.py` | The server's listener. Attaches a decoder to each session and turns events into Qt signals. Keeps only the newest frame. |
-| `ui/main_window.py` | Switches between pairing page and preview, status bar stats. |
+| `media/recorder.py` | Stream-copy to `.mkv`, remux to `.mp4` on stop, disk-space checks. No Qt. |
+| `ui/session_bridge.py` | The server's listener. Attaches a decoder to each session, owns the recorder, and turns their events into Qt signals. Keeps only the newest frame. |
+| `ui/main_window.py` | Switches between pairing page and preview, Record button, status bar stats, applies settings. |
 | `ui/pairing_panel.py`, `ui/qr.py` | Addresses, port and the pairing QR code. |
 | `ui/preview_widget.py` | Paints the newest frame, aspect ratio kept. |
-| `ui/settings_dialog.py` | Save folder and port (Phase 2). |
+| `ui/settings_dialog.py` | Save folder and port. |
 
 ### Threads
 
@@ -65,6 +65,7 @@ Rules that shape the design:
 | Accept | `accept()` loop, starts one connection thread per phone. | |
 | Connection (one per phone) | Handshake, then reads the socket, parses packets, answers pings, fans video out to sinks. | `ServerListener` and `VideoSink` callbacks |
 | Decoder (one per session) | Decodes, converts to `QImage`. | single-slot "latest frame" in the bridge + one coalesced signal |
+| Remux (one per finished file) | Converts the closed `.mkv` to `.mp4`. Not a daemon thread, so the app cannot exit mid-conversion. | `Recorder` callback → Qt signal |
 
 The session reader hands each video packet to a list of **sinks** (decoder,
 recorder, stats). A sink must return quickly: the decoder sink only enqueues,
@@ -87,12 +88,27 @@ top of that and are measured in Phase 3.
 
 ### Recording
 
-1. Record pressed: check free space, send `request_keyframe`, arm the recorder.
-2. First keyframe arrives: open `<device>_<timestamp>.mkv`, write the stream
+1. Record pressed: create the folder, check free space (refuse below 500 MB,
+   warn below 2 GB), send `request_keyframe`, arm the recorder.
+2. First keyframe arrives: open `<device>_<date>_<time>.mkv`, write the stream
    header from the latest `VIDEO_CONFIG`, start copying packets. Timestamps are
-   rebased so the file starts at 0.
-3. Stop pressed, disconnect, or low disk: close the MKV, remux to MP4 with
-   faststart, delete the MKV only if the remux succeeded.
+   rebased so the file starts at 0. Free space is re-checked once a second.
+3. Stop pressed, disconnect, write error, or free space below 500 MB: close
+   the MKV, then on a remux thread convert it to MP4 with faststart and check
+   that the MP4 holds every packet. The MKV is deleted only if that succeeded;
+   otherwise the MKV is kept and the user is told.
+4. Closing the window waits for running conversions.
+
+A different `VIDEO_CONFIG` during a recording (rotation, resolution change)
+closes the current file as in step 3 and opens `..._part2.mkv` at the next
+keyframe. One stream-copied file can only describe one video format, and
+re-encoding to hide the change would cost CPU and quality.
+
+The conversion needs free space for a second copy of the file. When there is
+not enough, it is skipped and the MKV is kept.
+
+`Recorder` reports through plain callbacks (`on_file_started`, `on_stopped`,
+`on_file_finished`, `on_warning`), which `SessionBridge` re-emits as Qt signals.
 
 How the stream-copy output stream is created (checked in Phase 0 with PyAV
 19.0.2, 90 frames in, 90 frames and 3.0 s out, in both MKV and MP4):
@@ -118,7 +134,7 @@ loss. An MP4 without its final index is not.
 | Audio | Packet type 2 is reserved, the `audio` handshake flag exists, the recorder writes through a container that can take a second stream. |
 | mDNS discovery | `network/discovery.py` on both sides, started next to the server. No protocol change. |
 | Auto-reconnect | The session ends cleanly and the server keeps listening, so the phone can reconnect at any time. |
-| Recordings library | The recorder emits a `recording_finished(path, duration, size)` event that a SQLite library can subscribe to. |
+| Recordings library | The recorder reports each finished file as a `RecordingResult` (path, duration, size, frames) that a SQLite library can subscribe to. |
 | Pause/resume, split by time or size | Recorder owns timestamp rebasing and file rotation in one place. |
 | Screenshots, OCR, subtitles | They consume decoded frames or finished files and need no change to capture or transport. |
 | Remote control | `CONTROL` is already bidirectional JSON. |
