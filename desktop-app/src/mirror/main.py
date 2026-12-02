@@ -38,9 +38,10 @@ def setup_logging(debug: bool = False) -> None:
     formatter = logging.Formatter("%(asctime)s %(levelname)-7s %(threadName)s %(name)s: %(message)s")
     root = logging.getLogger()
     root.setLevel(logging.DEBUG if debug else logging.INFO)
-    console = logging.StreamHandler()
-    console.setFormatter(formatter)
-    root.addHandler(console)
+    if sys.stderr is not None:  # None in the packaged, windowed .exe
+        console = logging.StreamHandler()
+        console.setFormatter(formatter)
+        root.addHandler(console)
     try:
         folder = log_dir()
         folder.mkdir(parents=True, exist_ok=True)

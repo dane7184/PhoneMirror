@@ -20,7 +20,7 @@ to laptop. Control messages flow both ways on the same TCP connection.
 | Class | Responsibility |
 |---|---|
 | `ui/MainActivity` | Address field, settings, Start/Stop, status line. Asks for capture consent each session. Observes `SessionStatus`. |
-| `ui/QrScanActivity` | Scans `phonemirror://ip:port` (Phase 4). |
+| `ui/QrScanActivity` | Camera screen that scans `phonemirror://ip:port` (zxing-android-embedded). The result fills the address field. |
 | `capture/ScreenCaptureService` | Foreground service (type `mediaProjection`). Owns the session lifecycle: notification, projection, encoder, client. |
 | `capture/VideoEncoder` | MediaCodec H.264 with an input Surface, on its own thread. Emits config and frame buffers, handles keyframe requests and restarts. |
 | `capture/SessionStatus` | The session state (`Idle`, `Connecting`, `Streaming`, `Stopped`) as a `StateFlow` from the service to the UI. |
@@ -67,7 +67,7 @@ Rules that shape the design:
 | `media/decoder.py` | PyAV H.264 decode on a worker thread, produces `QImage` frames. |
 | `media/recorder.py` | Stream-copy to `.mkv`, remux to `.mp4` on stop, disk-space checks. No Qt. |
 | `ui/session_bridge.py` | The server's listener. Attaches a decoder to each session, owns the recorder, and turns their events into Qt signals. Keeps only the newest frame. |
-| `ui/main_window.py` | Switches between pairing page and preview, Record button, status bar stats, applies settings. |
+| `ui/main_window.py` | Switches between pairing page and preview, Record button, status bar stats, applies settings. Turns the window when the frames change orientation. |
 | `ui/pairing_panel.py`, `ui/qr.py` | Addresses, port and the pairing QR code. |
 | `ui/preview_widget.py` | Paints the newest frame, aspect ratio kept. |
 | `ui/settings_dialog.py` | Save folder and port. |
@@ -81,6 +81,10 @@ Rules that shape the design:
 | Connection (one per phone) | Handshake, then reads the socket, parses packets, answers pings, fans video out to sinks. | `ServerListener` and `VideoSink` callbacks |
 | Decoder (one per session) | Decodes, converts to `QImage`. | single-slot "latest frame" in the bridge + one coalesced signal |
 | Remux (one per finished file) | Converts the closed `.mkv` to `.mp4`. Not a daemon thread, so the app cannot exit mid-conversion. | `Recorder` callback → Qt signal |
+
+`build_exe.ps1` packages the app with PyInstaller as a folder build
+(`dist\PhoneMirror\PhoneMirror.exe`), windowed, so there is no console and
+logging goes to the log file only.
 
 The session reader hands each video packet to a list of **sinks** (decoder,
 recorder, stats). A sink must return quickly: the decoder sink only enqueues,

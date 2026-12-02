@@ -65,6 +65,8 @@ class MainWindow(QMainWindow):
         self._server = StreamServer(self._bridge, host=host, port=port)
         self._session: Session | None = None
         self._last_counts = (0.0, 0, 0)  # time, frames, bytes at the previous stats tick
+        self._connected_at = 0.0
+        self._landscape: bool | None = None  # orientation of the frames being shown
         self._disk_warning: str | None = None
 
         self._pairing = PairingPanel()
@@ -100,6 +102,7 @@ class MainWindow(QMainWindow):
         self._bridge.session_started.connect(self._on_session_started)
         self._bridge.session_ended.connect(self._on_session_ended)
         self._bridge.frame_ready.connect(self._on_frame_ready)
+        self._bridge.connection_rejected.connect(self._on_connection_rejected)
         self._bridge.recording_stopped.connect(self._on_recording_stopped)
         self._bridge.recording_file_finished.connect(self._on_recording_file_finished)
         self._bridge.recording_warning.connect(self._on_recording_warning)
@@ -251,7 +254,9 @@ class MainWindow(QMainWindow):
 
     def _on_session_started(self, session: Session) -> None:
         self._session = session
-        self._last_counts = (time.monotonic(), session.frames_received, session.video_bytes)
+        self._connected_at = time.monotonic()
+        self._last_counts = (self._connected_at, session.frames_received, session.video_bytes)
+        self._landscape = None
         self._preview.set_image(None)
         self._pages.setCurrentWidget(self._preview)
         self._state_label.setText(f"Connected: {session.hello.device} ({session.address[0]})")
@@ -276,8 +281,36 @@ class MainWindow(QMainWindow):
 
     def _on_frame_ready(self) -> None:
         image = self._bridge.take_latest_frame()
-        if image is not None and self._session is not None:
-            self._preview.set_image(image)
+        if image is None or self._session is None:
+            return
+        self._preview.set_image(image)
+        landscape = image.width() > image.height()
+        if landscape != self._landscape:  # first frame, or the phone was rotated
+            self._landscape = landscape
+            self._fit_window_to(landscape)
+
+    def _fit_window_to(self, landscape: bool) -> None:
+        """Turn the window to the picture's orientation, unless the user maximized it."""
+        if self.isMaximized() or self.isFullScreen():
+            return
+        width, height = self.width(), self.height()
+        if (width > height) == landscape or width == height:
+            return
+        available = self.screen().availableGeometry()
+        new_width = min(height, int(available.width() * 0.95))
+        new_height = min(width, int(available.height() * 0.9))
+        self.resize(new_width, new_height)
+        # Keep the window on the screen after it changed shape.
+        left = min(max(self.x(), available.left()), max(available.left(), available.right() - new_width))
+        top = min(max(self.y(), available.top()), max(available.top(), available.bottom() - new_height))
+        self.move(left, top)
+
+    def _on_connection_rejected(self, address: str, reason: str) -> None:
+        text = f"Refused a connection from {address}: {reason}"
+        if self._session is None:
+            self._state_label.setText(text)
+        else:  # keep "Connected: ..." and show this for a few seconds on top
+            self.statusBar().showMessage(text, 8000)
 
     def _update_stats(self) -> None:
         session = self._session
@@ -297,6 +330,13 @@ class MainWindow(QMainWindow):
         parts.append(f"{mbps:.1f} Mbps")
         if session.rtt_ms is not None:
             parts.append(f"ping {session.rtt_ms} ms")
+        if session.frames_dropped:
+            parts.append(f"{session.frames_dropped} skipped")
+        parts.append(format_duration(now - self._connected_at))
+        self._stats_label.setToolTip(
+            "Video size, frames per second and bitrate received, network round trip, "
+            "frames skipped while waiting for a keyframe, time connected"
+        )
         self._stats_label.setText("   ".join(parts))
         self._show_recording_progress()
 

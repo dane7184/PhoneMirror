@@ -6,7 +6,6 @@ build-backend = "setuptools.build_meta"
 name = "phonemirror"
 version = "0.1.0"
 description = "PhoneMirror desktop receiver: live preview and local recording of an Android screen stream."
-readme = "../README.md"
 requires-python = ">=3.11"
 dependencies = [
     "PySide6>=6.7",

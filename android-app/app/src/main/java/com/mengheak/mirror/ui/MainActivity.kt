@@ -18,6 +18,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.color.MaterialColors
+import com.google.zxing.BarcodeFormat
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import com.mengheak.mirror.R
 import com.mengheak.mirror.capture.ScreenCaptureService
 import com.mengheak.mirror.capture.SessionState
@@ -63,6 +66,16 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+    private val qrScan = registerForActivityResult(ScanContract()) { result ->
+        val text = result.contents ?: return@registerForActivityResult // cancelled
+        val endpoint = parseEndpoint(text)
+        if (endpoint == null) {
+            binding.addressLayout.error = getString(R.string.scan_not_ours)
+        } else {
+            binding.addressInput.setText(displayAddress(endpoint.host, endpoint.port))
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
@@ -79,9 +92,9 @@ class MainActivity : AppCompatActivity() {
         }
         fill(binding.fpsSpinner, StreamSettings.FRAME_RATES, saved.fps) { getString(R.string.fps_value, it) }
         if (savedInstanceState == null && saved.host.isNotEmpty()) {
-            val address = if (saved.port == Protocol.DEFAULT_PORT) saved.host else "${saved.host}:${saved.port}"
-            binding.addressInput.setText(address)
+            binding.addressInput.setText(displayAddress(saved.host, saved.port))
         }
+        binding.scanButton.setOnClickListener { scanCode() }
         binding.addressInput.doAfterTextChanged { binding.addressLayout.error = null }
         binding.startButton.setOnClickListener { onButtonClicked() }
 
@@ -95,6 +108,20 @@ class MainActivity : AppCompatActivity() {
     private fun fill(spinner: Spinner, values: List<Int>, selected: Int, label: (Int) -> String) {
         spinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, values.map(label))
         spinner.setSelection(values.indexOf(selected).coerceAtLeast(0))
+    }
+
+    private fun displayAddress(host: String, port: Int): String =
+        if (port == Protocol.DEFAULT_PORT) host else "$host:$port"
+
+    /** Opens the camera to read `phonemirror://ip:port` from the laptop's screen. */
+    private fun scanCode() {
+        val options = ScanOptions()
+            .setCaptureActivity(QrScanActivity::class.java)
+            .setDesiredBarcodeFormats(BarcodeFormat.QR_CODE.name)
+            .setPrompt(getString(R.string.scan_prompt))
+            .setBeepEnabled(false)
+            .setOrientationLocked(false)
+        qrScan.launch(options)
     }
 
     private fun onButtonClicked() {
@@ -142,7 +169,9 @@ class MainActivity : AppCompatActivity() {
     private fun render(state: SessionState) {
         val active = state.isActive
         binding.startButton.setText(if (active) R.string.action_stop else R.string.action_start)
-        for (view in listOf(binding.addressLayout, binding.resolutionSpinner, binding.bitrateSpinner, binding.fpsSpinner)) {
+        for (view in listOf(
+            binding.addressLayout, binding.scanButton, binding.resolutionSpinner, binding.bitrateSpinner, binding.fpsSpinner,
+        )) {
             view.isEnabled = !active
         }
         val isError = state is SessionState.Stopped && state.isError

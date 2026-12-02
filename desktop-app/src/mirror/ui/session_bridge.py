@@ -29,6 +29,7 @@ class SessionBridge(QObject):
     session_started = Signal(object)  # Session
     session_ended = Signal(object, str)  # Session, reason
     frame_ready = Signal()  # call take_latest_frame() to get it
+    connection_rejected = Signal(str, str)  # phone address, reason
     recording_file_started = Signal(str)  # path of the .mkv being written
     recording_stopped = Signal(str)  # reason; files may still be converting
     recording_file_finished = Signal(object)  # RecordingResult
@@ -66,7 +67,11 @@ class SessionBridge(QObject):
         self.session_ended.emit(session, reason)
 
     def on_control(self, session: Session, message: dict[str, Any]) -> None:
-        """Nothing to do yet; rotation is picked up from the new video config."""
+        """Nothing to do: a rotation shows up as frames of a new size, which the window follows."""
+
+    def on_connection_rejected(self, address: tuple[str, int], reason: str) -> None:
+        """Tell the UI that a phone was turned away."""
+        self.connection_rejected.emit(address[0], reason)
 
     # ------------------------------------------------------------ recording (UI)
 

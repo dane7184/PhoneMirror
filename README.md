@@ -5,8 +5,10 @@ files. Everything stays on your own network: video travels phone → laptop over
 Wi-Fi (or USB), and recordings are stored on the laptop's disk. No cloud, no
 accounts, no telemetry.
 
-**Status:** Phase 3. The desktop app receives, shows and records a stream, and
-the Android app captures and sends the screen. See [Roadmap](#roadmap).
+**Status:** Phase 4, the last planned phase. The desktop app receives, shows
+and records a stream, the Android app captures and sends the screen, pairing
+works by QR code, and the desktop app can be built as a standalone `.exe`.
+See [Roadmap](#roadmap).
 
 - [`docs/PROTOCOL.md`](docs/PROTOCOL.md): the wire protocol (single source of truth)
 - [`docs/architecture.md`](docs/architecture.md): how the two apps are built
@@ -71,11 +73,29 @@ Disconnecting the phone or closing the window also saves the recording.
 changed while no phone is connected; remember to use the same port on the
 phone and in the firewall rule.
 
+The window turns to landscape or portrait with the phone (unless you maximized
+it). Besides size, frame rate, bitrate and ping, the status bar shows how many
+frames were skipped and how long the phone has been connected. If a phone is
+turned away (for example a second phone while one is mirroring), the status bar
+says why.
+
 ### Test
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest
 ```
+
+### Build a standalone .exe
+
+```powershell
+.\build_exe.ps1
+```
+
+This installs PyInstaller into the `.venv` and creates the folder
+`dist\PhoneMirror\` (about 210 MB) with `PhoneMirror.exe` inside. Copy the
+whole folder to another Windows PC; Python is not needed there. The firewall
+rule below is still needed on that PC. If PowerShell refuses to run the script,
+use `powershell -ExecutionPolicy Bypass -File .\build_exe.ps1`.
 
 ### Test without a phone
 
@@ -114,9 +134,12 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 
 ### Use
 
-1. Start the desktop app. It shows the laptop's address, e.g. `192.168.1.20:47800`.
-2. In the phone app, type that address (the port can be left out when it is
-   47800). Pick resolution, quality and frame rate.
+1. Start the desktop app. It shows a QR code and the laptop's address, e.g.
+   `192.168.1.20:47800`.
+2. In the phone app, tap **Scan the code on the laptop** and point the camera
+   at the QR code (the app asks for camera access the first time), or type the
+   address (the port can be left out when it is 47800). Pick resolution,
+   quality and frame rate.
 3. Tap **Start mirroring** and allow the screen capture. Android asks every
    time; this cannot be remembered.
 4. Stop with the **Stop** button in the app or in the notification.
@@ -188,7 +211,52 @@ In the phone app, connect to `127.0.0.1:47800`.
 
 ## Troubleshooting
 
-_Filled in during Phases 3 and 4._
+**The phone says "Cannot reach the laptop".**
+Check, in this order: the desktop app is running and shows "Listening on port
+47800"; the firewall rule from [Windows firewall](#windows-firewall) exists; the
+laptop's Wi-Fi is marked Private (`Get-NetConnectionProfile`); phone and laptop
+are on the same Wi-Fi. Guest networks and some routers block devices from
+talking to each other ("AP isolation" or "client isolation"); use
+[USB mode](#usb-mode) there. If the laptop has several addresses, pick the Wi-Fi
+one in the drop-down under the QR code.
+
+**The desktop app says "Cannot listen on port 47800".**
+PhoneMirror is already running, or another program uses the port. Close the
+other copy, or choose another port in Settings and use it on the phone and in
+the firewall rule too.
+
+**The status bar says "Refused a connection from …".**
+`busy: already mirroring …` means another phone is connected; only one at a
+time is supported. `unsupported protocol version` means the phone app and the
+desktop app are from different versions; update both.
+
+**The picture is choppy, or the phone shows "frames skipped (slow network)".**
+The network cannot carry the chosen quality. Lower Quality to 4 or 2 Mbps or
+Resolution to 720p, move closer to the router, use 5 GHz Wi-Fi, or use USB mode.
+
+**The picture is black in some apps.**
+Banking apps, password fields and DRM video block screen capture. Android
+sends a black picture for them; no app can change that.
+
+**Android asks for permission every time.**
+Android requires the screen-capture question before every session.
+
+**The recording is an .mkv instead of an .mp4.**
+Converting to `.mp4` failed, usually because the disk had no room for a second
+copy. The `.mkv` is complete and plays in VLC. Free some space and convert it
+with `ffmpeg -i file.mkv -c copy file.mp4` if you need an `.mp4`.
+
+**A recording was split into `_part2`, `_part3` files.**
+The phone was rotated during the recording. Each orientation is its own file.
+
+**The Android build fails right away, before compiling.**
+Gradle 8.14 does not run on JDK 25. Set `JAVA_HOME` to JDK 17 or 21 (see
+[Build and install](#build-and-install)).
+
+**Something else went wrong.**
+The desktop log is in `%APPDATA%\PhoneMirror\logs\phonemirror.log`; start with
+`--debug` for more detail. On the phone, `adb logcat -s ScreenCaptureService VideoEncoder`
+shows the app's messages.
 
 ## Roadmap
 
@@ -198,7 +266,7 @@ _Filled in during Phases 3 and 4._
 | 1 | Desktop receiver, fake sender, live preview, tests | done |
 | 2 | Recording (MKV → MP4), disk-space check, settings | done |
 | 3 | Android app: capture, encode, stream | done |
-| 4 | QR pairing, rotation, error messages, stats, PyInstaller build | next |
+| 4 | QR pairing, rotation, error messages, stats, PyInstaller build | done |
 
 Later: phone audio, mDNS discovery, auto-reconnect, screenshots, recordings
 library, pause/resume, split files, remote control, subtitles, OCR search,

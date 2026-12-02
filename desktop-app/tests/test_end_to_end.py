@@ -175,3 +175,51 @@ def test_window_reports_port_in_use(qapp: QApplication, window: MainWindow) -> N
         assert second._state_label.text() == "Not listening"
     finally:
         second.close()
+
+
+def test_window_turns_with_the_phone(qapp: QApplication, window: MainWindow) -> None:
+    assert window.height() > window.width()  # starts portrait
+    sender = FakeSender(port=window.port, width=HEIGHT, height=WIDTH, fps=FPS, seconds=1.0)  # landscape
+    thread = threading.Thread(target=sender.run, daemon=True)
+    thread.start()
+    assert _spin(qapp, lambda: window._preview.image_size() is not None)
+    assert _spin(qapp, lambda: window.width() > window.height(), timeout=2)
+    assert _spin(qapp, lambda: window._pages.currentWidget() is window._pairing)
+    thread.join(5)
+
+    window.showMaximized()  # a maximized window is left alone
+    qapp.processEvents()
+    before = window.size()
+    window._fit_window_to(landscape=False)
+    assert window.size() == before
+
+
+def test_window_reports_refused_connections(qapp: QApplication, window: MainWindow) -> None:
+    from helpers import HELLO, connect
+
+    sock, reply = connect(window.port, {**HELLO.to_dict(), "version": 2})
+    sock.close()
+    assert reply == {"ok": False, "error": "unsupported protocol version 2"}
+    assert _spin(qapp, lambda: "Refused a connection from 127.0.0.1" in window._state_label.text())
+    assert "unsupported protocol version 2" in window._state_label.text()
+
+    first = FakeSender(port=window.port, width=WIDTH, height=HEIGHT, fps=FPS, seconds=3, device="First")
+    thread = threading.Thread(target=first.run, daemon=True)
+    thread.start()
+    assert _spin(qapp, lambda: window._preview.image_size() is not None)
+    sock, reply = connect(window.port)  # a second phone while the first is mirroring
+    sock.close()
+    assert reply["error"] == "busy: already mirroring First"
+    assert _spin(qapp, lambda: "busy" in window.statusBar().currentMessage())
+    assert "First" in window._state_label.text()  # the connected phone stays in the status line
+    first.stop()
+    thread.join(5)
+
+
+def test_stats_show_time_connected(qapp: QApplication, window: MainWindow) -> None:
+    sender = FakeSender(port=window.port, width=WIDTH, height=HEIGHT, fps=FPS, seconds=2.5)
+    thread = threading.Thread(target=sender.run, daemon=True)
+    thread.start()
+    assert _spin(qapp, lambda: "0:01" in window._stats_label.text() or "0:02" in window._stats_label.text())
+    assert "skipped" not in window._stats_label.text()
+    thread.join(5)

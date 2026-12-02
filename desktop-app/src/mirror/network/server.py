@@ -71,6 +71,9 @@ class ServerListener(Protocol):
     def on_control(self, session: Session, message: dict[str, Any]) -> None:
         """A CONTROL message that the session does not handle itself (e.g. ``rotate``)."""
 
+    def on_connection_rejected(self, address: tuple[str, int], reason: str) -> None:
+        """A phone connected but its handshake was refused (wrong version, busy, ...)."""
+
 
 class Session:
     """One connected phone: reads packets, answers pings, feeds the sinks."""
@@ -388,6 +391,10 @@ class StreamServer:
         except ProtocolError as exc:
             log.warning("rejected %s:%d: %s", *address, exc)
             self._reply(conn, server_reply_error(str(exc)))
+            try:
+                self._listener.on_connection_rejected(address, str(exc))
+            except Exception:
+                log.exception("listener failed in on_connection_rejected")
         except OSError as exc:
             log.warning("handshake with %s:%d failed: %s", *address, exc)
         finally:
