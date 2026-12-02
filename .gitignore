@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+build/
+dist/
+
+# Android / Gradle
+.gradle/
+.kotlin/
+local.properties
+*.apk
+*.aab
+captures/
+.cxx/
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+
+# Recordings and test media
+*.mkv
+*.mp4
+*.h264
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store

@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">PhoneMirror</string>
+    <string name="status_scaffold">Scaffold build. Streaming arrives in Phase 3.</string>
+</resources>
